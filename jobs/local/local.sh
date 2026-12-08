@@ -211,6 +211,8 @@ board_all() {
 # OPENGRIND_NO_SKIPS=1 fails a test that still lacks something instead of skipping it.
 codebase_suites() {
   # Swift is the Mac's (the weekly verify also runs on the Linux jobs machine); the Python checks above cover the questions there.
+  # CHECK_NO_APP_SUITES=1: the Swift and .NET suites run in CI's own Mac and Windows jobs, so the Linux check leaves them out.
+  [ -z "${CHECK_NO_APP_SUITES:-}" ] || { echo "skipped: the Codebase room's Swift suites run in the Mac job"; return 0; }
   command -v swift >/dev/null || { echo "skipped: the Codebase room's Swift suites need swift, which this machine doesn't have"; return 0; }
   PYTHON="$PY" mac/scripts/bundle-catalog.sh
   local tmp; tmp=$(mktemp -d)
@@ -351,7 +353,9 @@ case "${1:-}" in
     git diff --quiet "${CHECK_BASE:-origin/main}" -- server formats/api.yaml formats/publisher.json || node --test server/test/*.test.mjs
     # The Windows logic when it, or a file it embeds or reads, changed: only plain net10.0 projects, so this Mac runs them.
     win_paths="windows formats shared mac/Sources/OpenGrindCore/Resources/Prompts"
-    if ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $win_paths || [ -n "$(git ls-files -o --exclude-standard -- $win_paths)" ]; then
+    if [ -n "${CHECK_NO_APP_SUITES:-}" ]; then
+      echo "skipped: the Windows tests run in the Windows job"
+    elif ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $win_paths || [ -n "$(git ls-files -o --exclude-standard -- $win_paths)" ]; then
       dotnet_bin=$(command -v dotnet || true)
       if [ -x "$HOME/.dotnet/dotnet" ]; then dotnet_bin="$HOME/.dotnet/dotnet"; export DOTNET_ROOT="$HOME/.dotnet"; fi
       if [ -n "$dotnet_bin" ]; then
@@ -366,7 +370,9 @@ case "${1:-}" in
         echo "windows/ changed, but no dotnet in ~/.dotnet or on PATH: the Windows tests did not run"
       fi
     fi
-    if [ "$ids" = all ] || [ "${1:-}" = all ]; then "$PY" jobs/verify/verify.py --jobs="$cores"
+    # CHECK_VERIFY_ELSEWHERE=1: CI verifies the DSA questions in its own sharded jobs; here only the lists are checked.
+    if [ -n "${CHECK_VERIFY_ELSEWHERE:-}" ]; then "$PY" jobs/verify/verify.py --lists-only
+    elif [ "$ids" = all ] || [ "${1:-}" = all ]; then "$PY" jobs/verify/verify.py --jobs="$cores"
     elif [ -z "$ids" ]; then "$PY" jobs/verify/verify.py --lists-only
     else "$PY" jobs/verify/verify.py --jobs="$cores" $ids; fi ;;
   setup) setup ;;

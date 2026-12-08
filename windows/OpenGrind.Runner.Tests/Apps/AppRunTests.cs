@@ -252,11 +252,12 @@ public class AppRunTests
         });
         """, mayTimeOut: true);
 
+    // 20 s: a cold machine (a fresh CI runner) can take over 10 s to start Node and the sample in the sandbox.
     private static async Task ExpectSandboxTest(string body, bool mayTimeOut = false)
     {
         var files = Sample("express");
         files["test/sandbox.test.js"] = "const { it } = require('node:test');\nconst assert = require('node:assert/strict');\n" + body + "\n";
-        var report = await Run("express", files, ["test/sandbox.test.js"], new Stack.LimitsType { CompileMs = 0, RunMs = 10_000, MemoryMB = 768 });
+        var report = await Run("express", files, ["test/sandbox.test.js"], new Stack.LimitsType { CompileMs = 0, RunMs = 20_000, MemoryMB = 768 });
         if (mayTimeOut && report.Outcome == AppReport.OutcomeType.TimedOut) return;
         Assert.True(report.Outcome == AppReport.OutcomeType.Finished, report.Message);
         Assert.Single(report.Tests);
