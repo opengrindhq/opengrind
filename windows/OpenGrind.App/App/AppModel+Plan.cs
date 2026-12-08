@@ -444,10 +444,10 @@ public sealed partial class AppModel
 
     /// The settings a session runs with: Settings', or with every role from the plan when the plan is chosen. The demo's models are
     /// scripted and never leave the app, so it never runs on the plan, whatever the pointer that came with the app says about one
-    /// (<c>CheckKeysAtStart</c> leaves the demo alone the same way).
+    /// (<c>CheckKeysAtStart</c> leaves the demo alone the same way). The shared tour's rooms run on the demo's scripted models too.
     public async Task<OpenGrindSettings> SessionSettings(OpenGrindSettings @base, bool forReport = false)
     {
-        if (!UsesPlan || Options.Demo) return @base;
+        if (!UsesPlan || Options.Demo || Options.SharedTour is not null) return @base;
         return @base.Applying(await PlanRolesForSession(forReport));
     }
 
