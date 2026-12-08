@@ -6,6 +6,8 @@ Prints key=value lines, which CI appends to $GITHUB_OUTPUT:
     base       the commit the checks compare against, or "" for everything
     questions  the questions whose folders changed, as a JSON list of space-separated groups: each group is one `local.sh check <ids>`
     verify     a JSON list of shard numbers when every DSA question must be verified (a harness, schema or verifier change), else []
+    catalog    "true" when the whole catalog must be built and its pages benched (`local.sh catalog`): something every page is made from,
+               or the board and the teacher's instructions the bench reads, changed. A question's own change is `check <ids>`'s.
     mac        "true" when the Swift suite must run: the Mac app, what it embeds or reads, or a Codebase question changed
     windows    "true" when the Windows tests must run: the paths `local.sh check` runs them for
 """
@@ -20,6 +22,9 @@ GROUP = 25        # questions per `check <ids>` job
 MAX_GROUPS = 8
 VERIFY_SHARDS = 8
 MAC = ("mac/", "shared/", "formats/", "catalog/questions/codebase/", "catalog/apps/", "jobs/build/", ".github/workflows/ci.yml")
+# Besides these, any catalog file outside a question's folder (the schema, topics, lists, ladders, companies, apps).
+CATALOG = ("formats/", "jobs/build/", "jobs/verify/", "mac/Sources/OpenGrindRunner/Resources/Harness/", "shared/harness/", "mac/board/", "shared/web/board/",
+           "mac/Sources/OpenGrindCore/Resources/Prompts/", "jobs/local/local.sh", ".github/workflows/ci.yml")
 WINDOWS = ("windows/", "shared/", "formats/", "mac/Sources/OpenGrindCore/Resources/Prompts/", ".github/workflows/ci.yml")
 
 
@@ -41,7 +46,7 @@ def question_of(path):
 
 def plan(base):
     if base == "all":
-        return {"base": "", "questions": [], "verify": list(range(VERIFY_SHARDS)), "mac": True, "windows": True}
+        return {"base": "", "questions": [], "verify": list(range(VERIFY_SHARDS)), "catalog": True, "mac": True, "windows": True}
     files = git("diff", "--name-only", f"{base}...HEAD").split()
     ids = sorted({q for q in map(question_of, files) if q})
     groups = [" ".join(ids[i:i + GROUP]) for i in range(0, len(ids), GROUP)]
@@ -53,6 +58,7 @@ def plan(base):
         "base": base,
         "questions": groups,
         "verify": list(range(VERIFY_SHARDS)) if dsa == ["all"] else [],
+        "catalog": any(f.startswith(CATALOG) or (f.startswith("catalog/") and not f.startswith("catalog/questions/")) for f in files),
         "mac": any(f.startswith(MAC) for f in files),
         "windows": any(f.startswith(WINDOWS) for f in files),
     }

@@ -30,6 +30,7 @@ jobs:
       base: ${{ steps.plan.outputs.base }}
       questions: ${{ steps.plan.outputs.questions }}
       verify: ${{ steps.plan.outputs.verify }}
+      catalog: ${{ steps.plan.outputs.catalog }}
       mac: ${{ steps.plan.outputs.mac }}
       windows: ${{ steps.plan.outputs.windows }}
     steps:
@@ -41,7 +42,7 @@ jobs:
         run: |
           python3 jobs/local/ci_plan.py "$BASE" | tee -a "$GITHUB_OUTPUT"
 
-  # Docs, prompts, parity, diagrams, formats, the catalog build, every kind's checker for what changed, the jobs' and the board's tests.
+  # Docs, prompts, parity, diagrams, formats, every kind's checker for what changed, the jobs', the API's and the board's tests.
   checks:
     needs: plan
     runs-on: ubuntu-latest
@@ -70,8 +71,25 @@ jobs:
           CHECK_OFFLINE: "1"
           CHECK_NO_APP_SUITES: "1"
           CHECK_VERIFY_ELSEWHERE: "1"
+          CHECK_NO_FULL_BUILD: "1"
         run: |
           if [ -n "$CHECK_BASE" ]; then jobs/local/local.sh check; else jobs/local/local.sh check all; fi
+
+  # The whole catalog's build and the drawing-needs bench on its pages (about 20 minutes): only when something every page is made from changed.
+  catalog:
+    needs: plan
+    if: needs.plan.outputs.catalog == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - *python
+      - *java
+      - *node
+      - *libcxx
+      - *setup
+      - name: jobs/local/local.sh catalog
+        run: jobs/local/local.sh catalog
 
   # Each changed question in full: its kind's checks, the plain task, and for DSA and SQL the repeat check against every other question.
   questions:
@@ -122,13 +140,19 @@ jobs:
     needs: plan
     if: needs.plan.outputs.mac == 'true'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - *python
       - *java
       - uses: actions/setup-node@v7
         with: {node-version: "22"}
+      # The built catalog (about 12 minutes to make here), kept while nothing it is made from changes.
+      - id: catalog
+        uses: actions/cache/restore@v6
+        with:
+          path: mac/build/catalog
+          key: catalog-${{ hashFiles('catalog/**', 'jobs/build/**', 'formats/**', 'shared/harness/**') }}
       # The packages and the last build of main, so a run compiles only what changed.
       - uses: actions/cache@v6
         with:
@@ -140,7 +164,15 @@ jobs:
       - name: Set up
         run: jobs/local/local.sh setup
       - name: The Swift suite
+        env:
+          OPENGRIND_CATALOG_READY: ${{ steps.catalog.outputs.cache-hit == 'true' && '1' || '' }}
         run: jobs/local/local.sh tests
+      # Saved even when a test failed: the build is good either way.
+      - if: always() && steps.catalog.outputs.cache-hit != 'true' && hashFiles('mac/build/catalog/manifest.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: mac/build/catalog
+          key: ${{ steps.catalog.outputs.cache-primary-key }}
 
   # The Windows app's logic and its tests, as docs/two-apps.md runs them: from windows/, whose global.json picks the SDK and the test runner.
   windows:
@@ -173,7 +205,7 @@ jobs:
 
   # One check to require on main: passes when every job that ran passed, and the ones a change didn't need were skipped.
   ci:
-    needs: [plan, checks, questions, verify, mac, windows]
+    needs: [plan, checks, catalog, questions, verify, mac, windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

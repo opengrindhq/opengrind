@@ -101,12 +101,18 @@ public class SandboxTests
         try
         {
             var started = DateTime.UtcNow;
-            // A grandchild that would wait a minute: the job's kill at the deadline takes it too.
-            var (termination, _) = await RunCmd("ping -n 60 127.0.0.1 > nul", sandboxed: false, workspace, allowProcessCreation: true,
+            // A grandchild that would wait a minute: the job's kill at the deadline takes it too. It runs as a copy of ping.exe under a
+            // name only this test uses: other tests start ping.exe at the same time, and theirs must not count here.
+            const string probe = "og-job-kill-probe";
+            File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), Path.Combine(workspace.Path, probe + ".exe"));
+            var (termination, _) = await RunCmd($"{probe}.exe -n 60 127.0.0.1 > nul", sandboxed: false, workspace, allowProcessCreation: true,
                 wall: TimeSpan.FromSeconds(2));
             Assert.Equal(new Termination.Killed(new KillReason.Timeout()), termination);
             Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(20));
-            Assert.Empty(System.Diagnostics.Process.GetProcessesByName("PING").Where(p => p.StartTime.ToUniversalTime() >= started));
+            // Ending a job is asynchronous: give its processes a moment to be gone.
+            var left = System.Diagnostics.Process.GetProcessesByName(probe);
+            foreach (var process in left) process.WaitForExit(5000);
+            Assert.All(left, process => Assert.True(process.HasExited));
         }
         finally
         {

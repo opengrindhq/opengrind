@@ -8,8 +8,11 @@ cd "$(dirname "$0")/.."
 FULL="build/catalog"
 OUT="Sources/OpenGrindDossier/Resources/Catalog"
 PY="${PYTHON:-$( [ -x ../.venv/bin/python ] && echo ../.venv/bin/python || echo python3 )}"
-rm -rf "$FULL"
-"$PY" ../jobs/build/build.py "$FULL"
+# OPENGRIND_CATALOG_READY=1 keeps a build already in build/catalog (CI restores one from its cache when nothing it is made from changed).
+if [ -z "${OPENGRIND_CATALOG_READY:-}" ] || [ ! -f "$FULL/manifest.json" ]; then
+  rm -rf "$FULL"
+  "$PY" ../jobs/build/build.py "$FULL"
+fi
 find "$OUT" -mindepth 1 ! -name .gitkeep -delete
 cp "$FULL"/*.json "$OUT"/
 echo "bundled $(ls "$OUT"/*.json | wc -l | tr -d ' ') files, $(du -sk "$OUT" | cut -f1) KB, no questions -> $OUT"
