@@ -35,6 +35,8 @@ ROOMS = tuple(ff.CUES["rights"]["rooms"])
 EVERY = {name: True for name in HAS}
 NOTHING = {name: False for name in HAS}
 DRAWN = ("too-big", "overlap", "clipped", "needs-run")   # refusal codes only a drawing or the drawer gives
+# bad-number answers a note's numbers against the run it holds (engine.note), which only the page checks: mac/board/test/engine/notecheck.test.mjs.
+PAGE_ONLY = ("bad-number",)
 
 COMPARE_CUES = ("Each case is one tag read with now. inner is the text between the square brackets as the reply parser cuts it. A runner "
                 "compares tag (null, or its text and each kept cue's verb, text and args, in order), each drop's cue and code in order, and "
@@ -1857,7 +1859,7 @@ def coverage(files):
         if v not in views:
             missing.append(f"no made case draws the view {v or '(the default)'}")
     for code in ff.RULES["refusal"]["codes"]:
-        if code not in DRAWN and code not in codes:
+        if code not in DRAWN and code not in PAGE_ONLY and code not in codes:
             missing.append(f"no case refuses with {code}")
     return missing
 
